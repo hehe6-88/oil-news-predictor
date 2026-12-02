@@ -1,0 +1,76 @@
+{
+  "model": "Text + volatility (dense)",
+  "max_words": 5000,
+  "maxlen": 100,
+  "num_cols": [
+    "vol20",
+    "last_move_abs"
+  ],
+  "num_mean": [
+    0.5054574893195974,
+    0.9253075482754407
+  ],
+  "num_std": [
+    0.4443374426841269,
+    0.5437271860757823
+  ],
+  "median_move": 1.2564389239203166,
+  "big_move": 2.4227897075083993,
+  "n_train": 8233,
+  "n_test": 2059,
+  "date_from": "2005-01-04 09:17:30+00:00",
+  "date_to": "2026-11-29 17:58:53+00:00",
+  "test_from": "2023-09-15 11:32:15+00:00",
+  "test": {
+    "mae": 1.674554590248528,
+    "big_move_auc": 0.6989832608783976,
+    "rank_corr": 0.34567687204057035
+  },
+  "baseline": {
+    "mae": 1.8384192755567712,
+    "big_move_auc": 0.5,
+    "rank_corr": 0.0
+  },
+  "price_only": {
+    "mae": 1.6728443321760444,
+    "big_move_auc": 0.698582050136107,
+    "rank_corr": 0.3456923139636177
+  },
+  "all_models": [
+    {
+      "model": "Price-only reference (no text)",
+      "val_mae": 1.3022792419950178,
+      "test_mae": 1.6728443321760444,
+      "test_big_move_auc": 0.698582050136107,
+      "test_rank_corr": 0.3456923139636177
+    },
+    {
+      "model": "Text + volatility (dense)",
+      "val_mae": 1.3030366031558793,
+      "test_mae": 1.674554590248528,
+      "test_big_move_auc": 0.6989832608783976,
+      "test_rank_corr": 0.34567687204057035
+    },
+    {
+      "model": "Text only (dense)",
+      "val_mae": 1.4126184269883955,
+      "test_mae": 1.848032272560337,
+      "test_big_move_auc": 0.49374111242026575,
+      "test_rank_corr": -0.005023312672457316
+    },
+    {
+      "model": "Constant baseline",
+      "val_mae": 1.4152139205908236,
+      "test_mae": 1.8384192755567712,
+      "test_big_move_auc": 0.5,
+      "test_rank_corr": 0.0
+    },
+    {
+      "model": "Text + volatility (LSTM)",
+      "val_mae": 1.4337416913601657,
+      "test_mae": 1.8111913592060649,
+      "test_big_move_auc": 0.5957329460041442,
+      "test_rank_corr": 0.16572966124270327
+    }
+  ]
+}

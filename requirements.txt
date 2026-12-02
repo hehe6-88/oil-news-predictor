@@ -1,0 +1,10 @@
+pandas
+numpy
+yfinance
+flask
+tensorflow
+nbformat
+nbclient
+ipykernel
+waitress
+scikit-learn

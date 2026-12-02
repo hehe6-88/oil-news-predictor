@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oil News Predictor</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1c1b19; --muted: #6b6860; --line: #e3e0d8;
+    --accent: #1f3a5f; --up: #1d7a46; --down: #b3361f; --warn-bg: #fff4db; --warn-ink: #7a5300;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --card: #1e1e1c; --ink: #eceae4; --muted: #9c998f; --line: #33322e;
+            --accent: #8fb3e0; --up: #5cc78a; --down: #f08167; --warn-bg: #3a2f14; --warn-ink: #f1cf7d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  textarea { width: 100%; min-height: 150px; resize: vertical; padding: 12px; font: inherit; color: inherit;
+             background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  button { background: var(--accent); color: var(--bg); border: 0; border-radius: 8px; padding: 10px 18px;
+           font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .hint { color: var(--muted); font-size: .875rem; }
+  .big { font-size: 2.4rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+  .label { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+  .num { font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .warn { background: var(--warn-bg); color: var(--warn-ink); border-radius: 8px; padding: 10px 12px; font-size: .9rem; margin-top: 12px; }
+  ul.sim { list-style: none; padding: 0; margin: 8px 0 0; }
+  ul.sim li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  ul.sim a { color: inherit; text-decoration: none; } ul.sim a:hover { text-decoration: underline; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .error { color: var(--down); }
+  .ready { color: var(--up); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Oil News Predictor</h1>
+  <p class="sub">Paste a news headline or article. It's treated as breaking <em>right now</em>, and the model estimates how big WTI crude's (CL=F) move will be over the next trading session. It predicts the size of the move, not the direction.</p>
+
+  <div class="card">
+    <textarea id="text" placeholder="e.g. OPEC+ agrees surprise production cut of 1m barrels a day"></textarea>
+    <div class="row">
+      <button id="go">Predict</button>
+      <span class="hint">Ctrl + Enter</span>
+      <span id="status" class="hint"></span>
+      <span id="err" class="error"></span>
+    </div>
+  </div>
+
+  <div id="out" hidden>
+    <div class="card">
+      <div class="label">Expected move over the next trading session</div>
+      <div class="big num" id="pred"></div>
+      <div id="chg" class="num" style="font-weight:600;margin-top:4px"></div>
+      <div class="grid" style="margin-top:16px">
+        <div><div class="label">Price now</div><div class="num" id="now"></div><div class="hint" id="nowt"></div></div>
+        <div><div class="label">Expected range</div><div class="num" id="range"></div><div class="hint">price now ± expected move</div></div>
+        <div><div class="label">Recent volatility</div><div class="num" id="vol"></div><div class="hint" id="last"></div></div>
+      </div>
+      <div class="grid" style="margin-top:16px">
+        <div><div class="label">News factor</div><div class="num" id="factor"></div><div class="hint" id="factorh"></div></div>
+        <div><div class="label">After similar past articles</div><div class="num" id="nb"></div><div class="hint" id="nbh"></div></div>
+      </div>
+      <div class="warn" id="stale" hidden>The futures market looks closed. "Price now" is the last traded price, shown with its timestamp.</div>
+    </div>
+    <div class="card">
+      <div class="label">Most similar past articles &amp; what oil did the next session</div>
+      <ul class="sim" id="sim"></ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>How good is this model?</summary>
+      <p>Model: <b>Text + volatility (dense)</b> network built on the Week 9 Text-as-Data tutorial (Keras tokenizer, 5000-word vocabulary,
+      first 100 tokens), plus two recent-volatility inputs: the average daily move over the last 20 sessions and the size of the last one.
+      Trained on 8233 Guardian "oil" articles (2005-01-04 onwards).
+      Target: the size of WTI's move over the next trading session after publication.</p>
+      <p>On the newest 2059 articles (held out, 2023-09-15 to 2026-11-29):
+      mean absolute error <b>1.67</b> percentage points vs <b>1.84</b> for always predicting the typical move
+      (9% lower). It ranks big-move days (over 2.4%) above quiet ones with
+      an AUC of <b>0.70</b>, where 0.5 is a coin flip.</p>
+      <p>All models tried (chosen by validation MAE):</p>
+      <ul class="sim">
+        
+        <li><span>Price-only reference (no text)</span><span class="num">val 1.302 · test 1.673</span></li>
+        
+        <li><span>Text + volatility (dense)</span><span class="num">val 1.303 · test 1.675</span></li>
+        
+        <li><span>Text only (dense)</span><span class="num">val 1.413 · test 1.848</span></li>
+        
+        <li><span>Constant baseline</span><span class="num">val 1.415 · test 1.838</span></li>
+        
+        <li><span>Text + volatility (LSTM)</span><span class="num">val 1.434 · test 1.811</span></li>
+        
+      </ul>
+      <p><b>How the text changes the estimate:</b> the page finds the 10 past articles most similar to your text (TF-IDF over words and word pairs) and looks at how
+      big oil's next-session move was after each one, relative to how volatile the market was at the time. That gives the <em>news factor</em>: above 1× means news
+      like this was followed by bigger-than-usual moves. The model's volatility estimate is multiplied by it, and the factor is pulled towards 1× when the matches
+      are weak. On the same held-out period this makes the estimate a little less accurate than the model alone (MAE 1.73 vs 1.67), still clearly better than always predicting the typical move (1.84).</p>
+      <p><b>In plain terms:</b> the estimate mostly reflects how calm or turbulent oil has been recently, and the text nudges it up or down. No model we tried could
+      predict the <em>direction</em> of the move from news, so the "rose X of 10 times" figure is history, not a forecast. Treat it as a demo, not a trading signal.</p>
+    </details>
+  </div>
+</main>
+<script type="module">
+// The model runs right here in the browser (predict.js: a verified port of app.py's Keras model and
+// news factor). Only the live oil price comes from a server: the /api/price Netlify Function,
+// because Yahoo doesn't let browsers fetch it directly.
+import { expectedMove, newsFactor, parseNews } from "./predict.js";
+
+const $ = id => document.getElementById(id);
+const fmt = v => "$" + v.toFixed(2);
+const t = s => new Date(s).toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
+const signed = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+
+// Load the model files once, as soon as the page opens, and warm the price function,
+// so the first Predict click is instant.
+const getJSON = url => fetch(url).then(r => { if (!r.ok) throw new Error(url + " " + r.status); return r.json(); });
+const ready = Promise.all([
+  getJSON("model/model.json"),
+  getJSON("model/tokenizer.json"),
+  getJSON("model/news.json"),
+  getJSON("model/news_meta.json"),
+  fetch("model/news.bin").then(r => { if (!r.ok) throw new Error("news.bin " + r.status); return r.arrayBuffer(); }).then(parseNews),
+]).then(([model, tok, news, meta, index]) => ({model, tok, news, meta, index}));
+
+$("status").textContent = "Loading model…";
+ready.then(() => { $("status").textContent = "● Model ready"; $("status").className = "hint ready"; })
+     .catch(e => { $("status").textContent = ""; $("err").textContent = "Couldn't load the model: " + e.message; });
+fetch("/api/price").catch(() => {});
+
+async function getPrice() {
+  let r;
+  try { r = await fetch("/api/price"); }
+  catch (e) { throw new Error("Can't reach the price service. Check the internet connection and try again."); }
+  let d;
+  try { d = await r.json(); } catch (e) { throw new Error(`Price service error ${r.status}.`); }
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+async function run() {
+  const text = $("text").value.trim();
+  if (!text) { $("err").textContent = "Enter some text first."; return; }
+  $("err").textContent = ""; $("go").disabled = true; $("go").textContent = "Predicting…";
+  try {
+    const [{model, tok, news, meta, index}, price] = await Promise.all([ready, getPrice()]);
+    // mirrors app.py's /predict: volatility estimate from the Keras model, times the news factor
+    const baseMove = expectedMove(text, price.vol20, price.last_move, model, tok);
+    const nf = newsFactor(text, news, index, meta);
+    const move = baseMove * nf.factor;
+    const d = {
+      ...price,
+      expected_move: move,
+      base_move: baseMove,
+      news_factor: nf.factor,
+      neighbours: nf.neighbours,
+      typical_move: model.median_move,
+      low: price.current_price * (1 - move / 100),
+      high: price.current_price * (1 + move / 100),
+      similar: nf.similar,
+    };
+    $("pred").textContent = "±" + d.expected_move.toFixed(2) + "%";
+    const ratio = d.expected_move / d.typical_move;
+    $("chg").textContent = ratio > 1.15 ? `More turbulent than a typical day (±${d.typical_move.toFixed(2)}%)`
+                         : ratio < 0.87 ? `Calmer than a typical day (±${d.typical_move.toFixed(2)}%)`
+                         : `About a typical day (±${d.typical_move.toFixed(2)}%)`;
+    $("chg").className = "num";
+    $("now").textContent = fmt(d.current_price);
+    $("nowt").textContent = "as of " + t(d.price_time);
+    $("range").textContent = `${fmt(d.low)} – ${fmt(d.high)}`;
+    $("vol").textContent = "±" + d.vol20.toFixed(2) + "% a day";
+    $("last").textContent = `last 20 sessions · last session ${d.last_move.toFixed(2)}%`;
+    $("factor").textContent = d.news_factor.toFixed(2) + "×";
+    $("factorh").textContent = `volatility alone: ±${d.base_move.toFixed(2)}% · ` +
+      (d.news_factor > 1.05 ? "news like this preceded bigger moves" : d.news_factor < 0.95 ? "news like this preceded smaller moves" : "about a normal day");
+    const nb = d.neighbours;
+    $("nb").textContent = nb.n ? `rose ${nb.n_up} of ${nb.n} times` : "no similar articles";
+    $("nbh").textContent = nb.n ? `median move ${signed(nb.median_move)} · median size ±${nb.median_abs_move.toFixed(2)}%` : "";
+    $("stale").hidden = !d.market_stale;
+    $("sim").innerHTML = "";
+    for (const s of d.similar) {
+      const li = document.createElement("li");
+      const a = document.createElement("a"); a.href = s.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = s.title;
+      const left = document.createElement("div"); left.append(a);
+      const small = document.createElement("div"); small.className = "hint"; small.textContent = s.date.replace("T", " ") + " UTC";
+      left.append(small);
+      const right = document.createElement("div"); right.className = "num " + (s.pct >= 0 ? "up" : "down"); right.textContent = signed(s.pct);
+      li.append(left, right); $("sim").append(li);
+    }
+    $("out").hidden = false;
+  } catch (e) { $("err").textContent = e.message; }
+  finally { $("go").disabled = false; $("go").textContent = "Predict"; }
+}
+$("go").onclick = run;
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
+</script>
+</body>
+</html>

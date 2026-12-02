@@ -1,0 +1,10 @@
+# Netlify settings. `web/` is the site; `netlify/functions/` holds the live-price function (/api/price).
+[build]
+  publish = "web"
+  functions = "netlify/functions"
+
+# The model files never change between deploys of the same version; let browsers cache them for a day.
+[[headers]]
+  for = "/model/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
