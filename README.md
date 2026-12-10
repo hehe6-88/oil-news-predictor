@@ -24,6 +24,7 @@ in a Flask web app: paste a headline and get the expected size of oil's move ove
 | Can article text predict the **direction** of oil's move? | **No.** About 50% accuracy at every horizon tested (next hour, same day, next day). |
 | Can we predict the **size** of the next day's move? | **Yes.** Test MAE **1.67** vs **1.84** for a constant baseline (**8.9% lower**), big-move AUC **0.70** (0.5 = random). |
 | Does the **text** add anything beyond recent price volatility? | **Not measurably.** A price-only model scores the same (MAE 1.67, AUC 0.70). |
+| Does **FinBERT** (a finance-trained transformer) do better? | **Only on text alone.** It beats our from-scratch text models (MAE 1.80 vs 1.85) but adds nothing once volatility is included, and it can't predict direction either (fine-tuned: 46.7% accuracy). |
 
 Why the text doesn't help: by the time a newspaper publishes a story, traders have already reacted to the same news from wire
 services. Turbulent weeks produce both big moves *and* dramatic headlines, so the words don't say anything the price history
@@ -59,6 +60,35 @@ OPEC/EIA announcements) and be paired with minute-level prices.
 
 - **Main model:** two inputs added together, a linear path from the volatility numbers and a regularized text path
   (embedding → global average pooling → dropout → dense), so the text can only nudge the volatility estimate.
+
+## FinBERT comparison
+
+`finbert_comparison.ipynb` repeats the experiment with **FinBERT** (`ProsusAI/finbert`), keeping the data, split, validation
+set and metrics identical. FinBERT is used three ways: its sentiment scores, its frozen 768-number embeddings, and full
+fine-tuning (PyTorch, ~5 min per epoch on an Apple-silicon GPU). It also checks that FinBERT got a fair shot (headline-only
+input, `[CLS]` pooling, linear probes).
+
+| Model | Val MAE | Test MAE | Test big-move AUC |
+|---|---|---|---|
+| FinBERT fine-tuned + volatility | 1.301 | 1.669 | 0.698 |
+| Price-only reference (no text) | 1.303 | 1.672 | 0.698 |
+| FinBERT embedding + volatility | 1.307 | 1.669 | 0.702 |
+| FinBERT embedding, ridge (text only) | n/a | 1.797 | 0.543 |
+| FinBERT fine-tuned, text only | 1.388 | 1.806 | 0.526 |
+| Text only (dense, ours) | 1.413 | 1.848 | 0.494 |
+| Constant baseline | 1.415 | 1.838 | 0.500 |
+
+Direction of the next session (test): majority class 52.4%; FinBERT sentiment rule 48.9%; fine-tuned FinBERT classifier 46.7%
+(AUC 0.464). FinBERT's sentiment *does* track the move of the session an article was published in (rank correlation +0.21 for
+oil-price headlines) but not the next one (−0.01): it reads the news correctly, and the news is already priced in.
+
+The slow steps are cached (`finbert_features.npz`, `finbert_finetune_*.npy`, `finbert_direction_preds.npz`); set
+`RETRAIN = True` in the notebook to redo the fine-tuning. Extra requirements: `pip install torch transformers`.
+
+## Final report
+
+`report/final_report.pdf` is the course report. Every figure in it is a screenshot of a cell in `report_figures.ipynb` (or of
+the other notebooks' outputs), which draws them from the dataset and the saved predictions above.
 
 ## Web app
 
@@ -96,6 +126,10 @@ app.py                         Flask web app
 templates/index.html           front end
 api_testing.ipynb              data collection and labeling
 oil_news_model.ipynb           main model: size of next-day move
+finbert_comparison.ipynb       FinBERT: sentiment, embeddings, fine-tuning, fairness checks, full comparison
+report_figures.ipynb           draws every figure in the final report
+finbert_*.npz / *.npy          cached FinBERT features and predictions (so the notebooks re-run in minutes)
+report/                        final report (PDF + HTML source) and its figure screenshots
 model/                         saved main model, tokenizer, metrics, similar-article index
 guardian_oil_news_prices.csv   10,294 labeled articles
 netlify-demo/                  the live demo: the model ported to run in the browser, plus a Netlify Function for prices

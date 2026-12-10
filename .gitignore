@@ -5,3 +5,8 @@ __pycache__/
 .ipynb_checkpoints/
 netlify-demo/.netlify/
 netlify-demo/tools/_tmp/
+
+# FinBERT caches not worth committing: headline features regenerate in ~1 min (28 MB);
+# finbert_finetune_preds.npz is the superseded cache from the first fine-tuning run
+finbert_headline_features.npz
+finbert_finetune_preds.npz
