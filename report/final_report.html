@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NewsPrice: Can the News Predict Oil Prices? - Final Report</title>
+<style>
+  @page { size: Letter; margin: 1in; }
+  html { font-family: "Times New Roman", Times, serif; font-size: 12pt; color: #000; }
+  body { margin: 0; }
+  p { line-height: 2; margin: 0; text-indent: 0.5in; text-align: left; }
+  p.noindent { text-indent: 0; }
+  h1 { font-size: 12pt; text-align: center; font-weight: bold; margin: 24pt 0 6pt; line-height: 2; break-after: avoid; }
+  h2 { font-size: 12pt; font-weight: bold; margin: 12pt 0 0; line-height: 2; break-after: avoid; }
+  h3 { font-size: 12pt; font-weight: bold; font-style: italic; margin: 6pt 0 0; line-height: 2; break-after: avoid; }
+  ul, ol { margin: 0 0 0 0.5in; padding-left: 0.25in; }
+  li { line-height: 2; }
+  .title-page { height: 9in; display: flex; flex-direction: column; justify-content: center; text-align: center; break-after: page; }
+  .title-page div { line-height: 2; }
+  .title-page .title { font-weight: bold; margin-bottom: 24pt; }
+  .page-break { break-before: page; }
+  figure { margin: 12pt 0; text-align: center; break-inside: avoid; }
+  figure img { max-width: 100%; border: 1px solid #ddd; }
+  figure img.small { max-width: 72%; }
+  figure img.text { width: 100%; }
+  figcaption { font-size: 11pt; line-height: 1.4; text-align: left; margin-top: 6pt; }
+  figcaption b { font-weight: bold; }
+  table.t { border-collapse: collapse; width: 100%; margin: 10pt 0; font-size: 11pt; break-inside: avoid; }
+  table.t th, table.t td { border: 1px solid #000; padding: 4pt 6pt; line-height: 1.3; vertical-align: top; text-align: left; }
+  table.t th { background: #c9daf8; text-align: center; }
+  table.t td.num { text-align: right; white-space: nowrap; }
+  table.t tr.hl td { background: #fff2cc; }
+  code { font-family: "Courier New", monospace; font-size: 10.5pt; background: #eee; padding: 0 2pt; }
+  .refs p { text-indent: -0.5in; padding-left: 0.5in; }
+  .caption-table { font-size: 11pt; line-height: 1.4; margin-top: 2pt; }
+</style>
+</head>
+<body>
+
+<section class="title-page">
+  <div class="title">NewsPrice: Can the News Predict Oil Prices?</div>
+  <div>Warren Favors, Natalie Maytesyan, Zixuan (Helen) Liu, Arif Camci (Team WiNHA)</div>
+  <div>School of Information, The University of Texas at Austin</div>
+  <div>I 320D: Applied Machine Learning with Python</div>
+  <div>Dr. Abhijit Mishra</div>
+  <div>10 December 2026</div>
+</section>
+
+<h1>1. Introduction</h1>
+
+<p>Crude oil prices move fuel costs, shipping rates and inflation, and they react strongly to news: wars, OPEC decisions,
+sanctions and demand shocks. Traders, energy analysts and journalists all want a fast first read on whether a story will move
+the market. This project asks a simple question with a measurable answer: <b>can the text of a newspaper article about oil
+predict what West Texas Intermediate (WTI) crude oil does next?</b> We treat "no" as a valid answer, because markets may absorb
+news before a newspaper publishes it.</p>
+
+<p>Our data are 10,294 Guardian articles about oil published between January 2005 and December 2026, collected through the
+Guardian Open Platform API, matched to daily WTI futures prices (ticker <code>CL=F</code>) from Yahoo Finance. Each article is
+labeled with what oil did in the trading session <i>after</i> it was published. We trained the text models from our course's
+Week 9 Text-as-Data tutorial (Keras feed-forward networks and LSTMs), then, at our instructor's suggestion, FinBERT, a
+transformer language model pre-trained on financial text, used three ways: its sentiment scores, its frozen embeddings, and
+full fine-tuning on our labels. Every model was compared against honest baselines on a strictly chronological test set
+(September 2023 to November 2026).</p>
+
+<p>Our findings are clear. No model, including fine-tuned FinBERT, can predict the <b>direction</b> of the next day's move: all
+score about 50%, a coin flip. The <b>size</b> of the next day's move is predictable: our best models cut the error of a
+constant baseline by about 9% and rank big-move days well (AUC ≈ 0.70). However, that skill comes from recent price volatility,
+not from the words; a model with no text at all scores the same. FinBERT reads the articles correctly (its sentiment tracks the
+price move <i>on the day the article was published</i>) and extracts more signal from text alone than our from-scratch models,
+but by the time the Guardian publishes, the market has already priced the news in.</p>
+
+<h1>2. Data Description</h1>
+
+<h2>2.1 News Articles: The Guardian Open Platform</h2>
+
+<p>We collected articles with the Guardian Open Platform content API (<code>content.guardianapis.com/search</code>), which returns
+the headline, standfirst (the short summary under the headline), full body text and publication timestamp of every article. We
+chose The Guardian because its archive is free, complete back to the early 2000s and timestamped to the second. The collection
+code is in <code>api_testing.ipynb</code>.</p>
+
+<p>A plain search for "oil" matches every article that mentions oil anywhere, so about half the hits in our pilot were recipes,
+art reviews and gift guides. We narrowed the query in three ways: (1) the word "oil" must appear in the <b>headline or
+standfirst</b> (<code>query-fields=headline,standfirst</code>); (2) non-crude meanings are excluded
+(<code>NOT "olive oil" / "essential oil" / "oil painting" / "oil paint"</code>); and (3) sections that never cover the oil
+market (Food, Lifestyle, Art and Design, The Filter) are skipped. Videos, galleries and podcasts are excluded because they have no
+body text. After removing duplicate article IDs, the dataset holds <b>10,294 articles</b> from 4 January 2005 to 1 December 2026.
+The largest sections are Business (3,618), Environment (2,086), World news (1,534) and Opinion (619); the median article is
+657 words long.</p>
+
+<h2>2.2 Oil Prices: Yahoo Finance</h2>
+
+<p>Daily closing prices for front-month WTI crude oil futures (<code>CL=F</code>) were downloaded with the <code>yfinance</code>
+library from June 2004 onward (5,658 trading days). Yahoo dates each daily bar by trading day, but the price is only known
+once the session settles in the U.S. afternoon, so we timestamp every close at 21:00 UTC. This matters: it guarantees that a
+model never sees a closing price that was set after an article appeared. On 20 April 2020 WTI settled at −$37, which breaks
+percentage returns, so non-positive closes and the resulting daily moves larger than 50% were removed.</p>
+
+<h2>2.3 Labels and Features</h2>
+
+<p>For an article published at time <i>t</i>, we find the first daily close after <i>t</i> and label the article with the
+percentage move from that close to the next one: the <b>next full trading session</b> after publication. Because the window
+starts after publication, the label contains no price movement from before the article. From this one number we derive the two
+targets we study:</p>
+
+<table class="t">
+  <tr><th style="width:28%">Column</th><th>Description</th></tr>
+  <tr><th colspan="2">Targets</th></tr>
+  <tr><td><code>pct_change</code></td><td>Signed % move of WTI over the next session. Its sign is the <b>direction</b> target
+      (up or down); 51.2% of sessions are up.</td></tr>
+  <tr><td><code>abs_move</code></td><td>Absolute value of <code>pct_change</code>: the <b>size</b> of the next session's move.
+      Median 1.39%, mean 2.09%, maximum 45.2%.</td></tr>
+  <tr><th colspan="2">Inputs known at publication time</th></tr>
+  <tr><td>Article text</td><td>Headline + standfirst (HTML tags removed) + the first 1,500 characters of the body.</td></tr>
+  <tr><td><code>vol20</code></td><td>Recent volatility: mean absolute daily move over the 20 sessions before publication.</td></tr>
+  <tr><td><code>last_move_abs</code></td><td>Size of the last full session's move before publication.</td></tr>
+</table>
+
+<p>Two articles were too recent to have a next close, leaving <b>10,292 labeled articles</b>. Because oil news clusters, 60% of
+articles share their label session with at least one other article (4,105 distinct sessions in total); we return to this
+limitation in Section 6.</p>
+
+<h2>2.4 Pre-processing</h2>
+
+<p>For the Keras models, text was tokenized with the Keras <code>Tokenizer</code> (vocabulary capped at the 5,000 most frequent
+training words, out-of-vocabulary token for the rest) and each article was padded or truncated to its first 100 tokens, which
+covers the headline, standfirst and opening paragraph. For FinBERT we used its own WordPiece tokenizer, truncated to 128 tokens.
+The two volatility inputs are skewed, so they were log-transformed and standardized using the <b>training-set</b> mean and
+standard deviation only. The size target is also heavily right-skewed (Figure 3), so models predict
+<code>log(1 + abs_move)</code> and their predictions are transformed back to percentage points before scoring.</p>
+
+<h2>2.5 Exploratory Data Analysis</h2>
+
+<p><b><i>Articles per year.</i></b> Coverage is uneven over time (Figure 1). It rises in years of major oil news, such as the
+2008 price spike and crash, the 2010 Deepwater Horizon spill, the 2014–2015 price collapse and Russia's 2022 invasion of
+Ukraine, and peaks at 1,046 articles in 2026, when a war in the Middle East sent oil prices sharply higher. A model trained on
+the older articles is therefore tested on a very different news mix.</p>
+
+<figure>
+  <img src="figures/fig1_articles_per_year.png" alt="Bar chart of Guardian oil articles per year">
+  <figcaption><b>Figure 1.</b> Number of Guardian oil articles per year in our dataset (screenshot from
+  <code>report_figures.ipynb</code>).</figcaption>
+</figure>
+
+<p><b><i>Market regimes.</i></b> The size of oil's daily moves changes dramatically over time (Figure 2). Calm years see typical
+moves around 1%, while the 2008 financial crisis, the 2020 COVID collapse and the 2026 war spike see average moves of 3–8%. Big
+moves cluster: a turbulent week is usually followed by more big moves. This pattern, called volatility clustering, is why recent
+volatility turns out to be the strongest predictor in this project.</p>
+
+<figure>
+  <img src="figures/fig2_move_over_time.png" alt="Monthly average size of the next-session move with train, validation and test periods shaded">
+  <figcaption><b>Figure 2.</b> Monthly average size of WTI's next-session move after our articles, with the chronological
+  train, validation and test periods shaded (screenshot from <code>report_figures.ipynb</code>).</figcaption>
+</figure>
+
+<p><b><i>Target distribution.</i></b> The size of the next move has a long right tail (Figure 3, left): most moves are under 3%,
+but a few exceed 10–40%. Predicting the raw value with a squared-error loss would let those few days dominate training. After a
+<code>log(1 + x)</code> transform the distribution is far more symmetric (Figure 3, right), and we pair it with a mean absolute
+error (MAE) loss, which aims at the median move rather than the mean.</p>
+
+<figure>
+  <img src="figures/fig3_target_distribution.png" alt="Histograms of the raw and log-transformed next-session move">
+  <figcaption><b>Figure 3.</b> Distribution of the size of the next-session move, raw (left) and log-transformed (right)
+  (screenshot from <code>report_figures.ipynb</code>).</figcaption>
+</figure>
+
+<h2>2.6 How the Dataset Evolved</h2>
+
+<p>The final dataset is our third version. Our pilot used 1,000 articles matching "oil" anywhere in the text from September to
+November 2026, labeled with the WTI move in the hour after publication. Only 14% mentioned oil in the headline or standfirst,
+and a text model scored at chance (macro-F1 0.34 against 0.33 for random guessing). We then rebuilt the data with headline-only
+matching and hourly bars for the two years Yahoo keeps intraday data, but the next-hour move was still unpredictable from text.
+Switching to <b>daily</b> prices let us use every oil article since 2005, ten times more data, and test longer horizons.
+Throughout, the direction result never changed, which is itself evidence that it is robust.</p>
+
+<h1>3. Methodology</h1>
+
+<h2>3.1 Evaluation Design</h2>
+
+<p><b>Chronological split.</b> Financial data must never be split at random: a model trained on articles from after the test
+articles would effectively see the future. We sort articles by publication time and train on the oldest 80% (January 2005 to
+September 2023, 8,233 articles) and test on the newest 20% (September 2023 to November 2026, 2,059 articles). The newest 10% of
+the training set is held out as a <b>validation set</b> (823 articles). All choices (epochs, regularization strength, which model
+to deploy) are made on validation; the test set is used once, for the final scores.</p>
+
+<p><b>Baselines.</b> A model is only useful if it beats simple rules. For direction, the baseline is the <b>majority class</b>:
+always predict the more common direction in the test period (up, 52.4%). For size, we use two references: a <b>constant
+baseline</b> that always predicts the median training move, and a <b>price-only reference</b>, a linear model on the two
+volatility inputs with no text at all. The price-only reference is what lets us answer whether the <i>news</i> adds anything.</p>
+
+<p><b>Metrics.</b> For direction we report accuracy and the area under the ROC curve (AUC; 0.5 = random). For size we report:</p>
+<ul>
+  <li><b>MAE</b>: the average error in percentage points between the predicted and actual move.</li>
+  <li><b>Big-move AUC</b>: how well the predictions rank days with a big move (top 25% of training moves, above 2.42%) ahead of
+      quiet days. 0.5 is random and 1.0 is perfect. This is the metric that matters most for a trader deciding when to hedge.</li>
+  <li><b>Rank correlation</b> (Spearman) between predicted and actual move size.</li>
+</ul>
+
+<h2>3.2 Keras Models from the Week 9 Tutorial</h2>
+
+<p><b>Feed-forward network.</b> Following the tutorial, each word is mapped to a trainable 16-dimensional embedding. The
+tutorial's <code>Flatten</code> layer badly overfit in our first experiments (one weight per word position × embedding
+dimension, about 25,000 weights for a few hundred articles), so we average the word vectors instead
+(<code>GlobalAveragePooling1D</code>), add 50% dropout, and pass the result through dense layers of 16 and 8 ReLU units to a
+single linear output. <b>LSTM.</b> As in the tutorial, we also replace the averaged embeddings with an LSTM that reads the words in
+order, which can in principle capture phrases such as "supply cut" that a bag of words misses.</p>
+
+<p><b>Text + volatility (main model).</b> The main model has two inputs that are <i>added</i> together: a linear path from the
+volatility inputs, identical to the price-only reference, which gives a starting estimate, and a text path (embedding →
+average → dropout → dense) that moves the estimate up or down depending on the article. L2 weight penalties and dropout on the
+text path mean the text only shifts the estimate when the words give a consistent reason to. All models use the Adam optimizer,
+an MAE loss on <code>log(1 + move)</code>, batch size 64 and early stopping on validation loss (patience 8). <b>Assumptions and
+limitations:</b> these models learn word meanings from scratch from about 7,400 training articles, which is small for language
+learning, and a bag-of-words average ignores word order.</p>
+
+<h2>3.3 FinBERT</h2>
+
+<p>FinBERT (Araci, 2019) is BERT (Devlin et al., 2019), a 110-million-parameter transformer, further pre-trained on financial
+news and fine-tuned to classify financial sentences as positive, negative or neutral on the Financial PhraseBank (Malo et al.,
+2014). On that task it clearly outperforms general-purpose models. Unlike our Keras models, it arrives already "knowing"
+financial language, which is why our instructor suggested it. We used the public <code>ProsusAI/finbert</code> checkpoint from
+Hugging Face in <code>finbert_comparison.ipynb</code>, keeping the data, split, validation set and metrics identical to the main
+notebook, and used it in three increasingly powerful ways:</p>
+
+<ol>
+  <li><b>Sentiment scores.</b> FinBERT's own positive / negative / neutral probabilities, used as three features (and, for
+      direction, the simple rule "positive news → oil goes up").</li>
+  <li><b>Frozen embeddings.</b> The average of FinBERT's last-layer token vectors (768 numbers per article), fed to a small Keras
+      network or to a regularized linear model, alone or added to the volatility path.</li>
+  <li><b>Fine-tuning.</b> All 110M weights trained on our own labels in PyTorch, with a learning rate of 2e-5, batch size 32 and
+      early stopping on validation: as a regressor for the size of the move (text only, and as an adjustment to the
+      price-only estimate), and as an up/down classifier for direction. Fine-tuning ran on an Apple-silicon GPU at about 5
+      minutes per epoch.</li>
+</ol>
+
+<p><b>Did we give FinBERT a fair shot?</b> FinBERT was trained on single sentences and its classifier reads the special
+<code>[CLS]</code> token, while our main setup feeds it 128 tokens and averages all token vectors. To make sure a weak result was
+not caused by how we used it, we also ran it on the <b>headline alone</b>, tried <b><code>[CLS]</code> pooling</b>, and probed
+the embeddings with <b>linear models</b> (ridge and logistic regression) tuned on validation. We also let the text-only
+fine-tune train for up to six epochs with early stopping, because in our first run it was still improving after three; in the
+final run it peaked at epoch 3 and stopped after epoch 4. <b>Limitations:</b> FinBERT's sentiment
+labels describe whether news is good or bad for a company or the economy, which does not map cleanly onto oil: an oil price
+crash is "negative" news but its impact on next-day prices can go either way, and a supply disruption is "negative" while
+pushing prices up.</p>
+
+<h1>4. Results</h1>
+
+<h2>4.1 Direction: Not Predictable</h2>
+
+<p>Figure 4 summarizes every direction model on the test set. The majority-class baseline (always "up") scores 52.4%. FinBERT's
+sentiment rule scores 48.9% with an AUC of exactly 0.500; logistic regression on FinBERT's sentiment probabilities or embeddings
+scores 48.9–51.1% (AUC 0.48); and FinBERT fine-tuned as an up/down classifier, the strongest possible version, scores
+46.7% with an AUC of 0.464 (its best validation AUC was only 0.533). None beats the coin flip. Our earlier hourly and same-day experiments, with Keras
+models and TF-IDF + logistic regression, gave the same answer at every horizon we tried.</p>
+
+<figure>
+  <img src="figures/fig4_direction.png" alt="Bar charts of direction accuracy and AUC for every direction model">
+  <figcaption><b>Figure 4.</b> Test accuracy and AUC for predicting whether oil rises or falls in the next session. The dotted
+  lines mark chance (screenshot from <code>report_figures.ipynb</code>).</figcaption>
+</figure>
+
+<h2>4.2 Size of the Move: Predictable, but Not from the Words</h2>
+
+<p>Figure 5 and Table 1 compare every model that predicts the size of the next move. Three groups stand out:</p>
+<ul>
+  <li><b>Models with the volatility inputs</b> (price-only, our text + volatility network, and every FinBERT + volatility
+      variant) all reach a test MAE of 1.669–1.675% and a big-move AUC of 0.698–0.702, roughly 9% lower error than the constant
+      baseline (1.838%). They are practically indistinguishable: the best test score (FinBERT embedding + volatility, 1.669%) is
+      only 0.003 points better than the model with no text, and that model ranks only fifth on validation.</li>
+  <li><b>FinBERT on text alone</b> beats both the constant baseline and our Keras text-only network. Its best text-only
+      versions, a ridge model on its frozen embeddings (test MAE 1.797%, big-move AUC 0.543) and full fine-tuning (1.806%,
+      AUC 0.526), improve on our text-only network (1.848%, AUC 0.494) and on the constant baseline (1.838%). This is where
+      FinBERT's pre-training pays off, but the gain is small: about a quarter of what the volatility inputs alone achieve.</li>
+  <li><b>Our Keras models on text alone</b> are no better than the constant baseline, and the LSTM is worse on validation.</li>
+</ul>
+
+<figure>
+  <img src="figures/fig5_size_models.png" alt="Bar charts of test MAE and big-move AUC for every size model">
+  <figcaption><b>Figure 5.</b> Test MAE (left, lower is better) and big-move AUC (right, higher is better) for every model
+  predicting the size of the next session's move. Orange: price only; blue: our Keras models; purple: FinBERT; grey: constant
+  baseline (screenshot from <code>report_figures.ipynb</code>).</figcaption>
+</figure>
+
+<figure>
+  <img class="text" src="figures/table1_all_models.png" alt="Notebook output table comparing all size models">
+  <figcaption><b>Table 1.</b> All size models, sorted by validation MAE (the number used to choose models), with their test
+  scores (screenshot of the comparison cell in <code>finbert_comparison.ipynb</code>; rows marked "main notebook" come from
+  <code>oil_news_model.ipynb</code>).</figcaption>
+</figure>
+
+<p>The ROC curves in Figure 6 make the same point visually. The price-only model, our text + volatility network and the FinBERT
++ volatility models trace almost the same curve: they catch more than half of all big-move days while flagging only about a fifth
+of quiet ones. Fine-tuned FinBERT on text alone sits only slightly above the diagonal, well below the volatility models.</p>
+
+<figure>
+  <img class="small" src="figures/fig6_roc.png" alt="ROC curves for identifying big-move days">
+  <figcaption><b>Figure 6.</b> ROC curves for identifying test-set days on which oil moves more than 2.4%
+  (screenshot from <code>report_figures.ipynb</code>).</figcaption>
+</figure>
+
+<h2>4.3 What the Chosen Model Learned</h2>
+
+<p>By validation MAE, the model we deploy in our web app is the text + volatility network from
+<code>oil_news_model.ipynb</code>. Figure 7 groups the test articles into tenths by the model's prediction: actual moves rise
+from 1.1% in the calmest tenth to about 5% in the eighth and ninth tenths, so the model does separate calm markets from
+turbulent ones. Two caveats are visible. The predictions sit below the actual averages, because the MAE loss aims at the typical
+(median) move rather than the mean, which a few huge days inflate. And the most turbulent tenth falls back to 2.7%: the very
+highest volatility readings tend to come as a turbulent period is ending, when the market is already calming. But the
+model's text path shrank to almost nothing under the L2 penalty chosen on validation. Every weaker penalty we tried let the text
+matter more and made validation error worse. As a result, every headline gets the same estimate for a given market (Figure 8):
+an OPEC production cut, a threat to close the Strait of Hormuz and a recipe all receive ±0.85% in a calm market and ±2.78% in a
+turbulent one.</p>
+
+<figure>
+  <img src="figures/fig7_deciles.png" alt="Predicted vs actual move by decile of the chosen model's prediction">
+  <figcaption><b>Figure 7.</b> Mean predicted and actual next-session move for test articles grouped by the chosen model's
+  prediction (screenshot from <code>report_figures.ipynb</code>).</figcaption>
+</figure>
+
+<figure>
+  <img class="text" src="figures/fig8_example_headlines.png" alt="Notebook output showing identical predictions for five different headlines">
+  <figcaption><b>Figure 8.</b> The chosen model's predictions for five headlines in a calm and a turbulent market (screenshot
+  of the last cell of <code>oil_news_model.ipynb</code>).</figcaption>
+</figure>
+
+<h2>4.4 Why FinBERT Does Not Win Here</h2>
+
+<p>FinBERT is expected to perform better, and in one sense it does: it is the only text model that beats the constant baseline
+using the words alone. So why does it not beat a model with no text? Figure 9 answers this. For articles whose headline is about
+the oil price itself, FinBERT's sentiment has a rank correlation of +0.21 with WTI's move in the session the article was
+published in, and +0.15 with the session before. FinBERT is reading the news correctly: "oil prices slump" really is negative
+and really does coincide with a falling price. But with the <i>next</i> session, the one we are trying to predict, the
+correlation is −0.01. The news describes a move that has already happened.</p>
+
+<figure>
+  <img src="figures/fig9_sentiment_sessions.png" alt="Rank correlation between FinBERT sentiment and the WTI move in three sessions">
+  <figcaption><b>Figure 9.</b> Rank correlation between FinBERT's sentiment score (positive minus negative) and WTI's move in the
+  session before publication, the session containing it, and the next session (screenshot from
+  <code>report_figures.ipynb</code>).</figcaption>
+</figure>
+
+<p>Our fairness checks (Table 2) rule out the obvious ways we might have handicapped FinBERT. Running it on the headline alone,
+using the <code>[CLS]</code> token, or probing it with a tuned linear model leaves direction at chance (AUC 0.48–0.52) and does
+not improve the size prediction; the full article with mean pooling remains FinBERT's best input. This is consistent with the
+efficient-market view (Fama, 1970) and with research on media sentiment (Tetlock, 2007): public news is absorbed into prices
+quickly, so any predictive value it has is short-lived and concentrated in the minutes after a story breaks, not the day after a
+newspaper publishes it.</p>
+
+<figure>
+  <img class="text" src="figures/table2_fairness_audit.png" alt="Notebook output table of the FinBERT fairness checks">
+  <figcaption><b>Table 2.</b> FinBERT with different inputs and pooling, probed with tuned linear models (screenshot from
+  <code>finbert_comparison.ipynb</code>).</figcaption>
+</figure>
+
+<h1>5. Demonstration Tool</h1>
+
+<p>We deployed the chosen model as a web app (<code>app.py</code>, Flask). A user pastes a headline; the app fetches the live WTI
+price and recent volatility from Yahoo Finance and estimates the size of oil's next move. Because the model's text path is
+effectively constant, the app adds a transparent <b>news factor</b>: it finds the ten most similar past articles (TF-IDF cosine
+similarity over words and word pairs) and checks how large oil's next move was after them relative to how volatile the market
+was at the time, pulling the factor toward 1× when the matches are weak. On the held-out period this makes the app slightly less
+accurate than the model alone (MAE 1.73 vs. 1.67) but still better than the constant baseline (1.84), and it shows users which
+past stories drove the estimate. A browser version of the same model is hosted free on Netlify at
+<code>oil-news-predictor.netlify.app</code> (Figure 10).</p>
+
+<figure>
+  <img src="figures/fig10_demo.png" alt="Screenshot of the live web demo">
+  <figcaption><b>Figure 10.</b> The live demo estimating the size of oil's next move for a pasted headline, with the most similar
+  past articles (screenshot of the deployed site).</figcaption>
+</figure>
+
+<h1>6. Conclusion</h1>
+
+<p><b>Key findings.</b> Across 10,292 Guardian oil articles and 21 years of WTI prices, (1) the text of a newspaper article does
+not predict the direction of oil's next move: every model, including FinBERT fine-tuned as a classifier, scores at chance; (2)
+the size of the next move is predictable, with about 9% lower error than a constant baseline and a big-move AUC of about 0.70, but
+(3) all of that skill comes from recent price volatility, and adding text, whether from our Keras models or from FinBERT, does not
+measurably improve on a model with no text at all. (4) FinBERT does extract more from the words than models trained from scratch,
+and its sentiment accurately reflects same-day price moves, which shows that the news is already priced in by the time it is
+published.</p>
+
+<p><b>Limitations.</b> The Guardian is a general newspaper, not a market wire, and its timestamps reflect web publication, which
+can lag the underlying event by hours. Daily prices cannot isolate the move in the minutes after publication. Many articles
+share the same label session (60%), so the effective sample size is closer to 4,100 than 10,300. Fine-tuning on a GPU is not
+perfectly reproducible: the text-only FinBERT fine-tune scored a test MAE of 1.786% in one run and 1.806% in another, so
+differences in the third decimal place between models should not be over-read. The test period
+(2023–2026) includes a war-driven regime that is unlike most of the training period. Finally, FinBERT's sentiment categories
+were designed for company news and do not map directly onto the oil price.</p>
+
+<p><b>Applications and future work.</b> The volatility model is already useful as a risk tool: it flags turbulent days well, and
+the web app explains its estimate through similar past stories. To test whether text can genuinely <i>forecast</i> oil, future
+work should pair faster, timestamped news (newswire headlines, OPEC and EIA releases) with minute-level prices, fine-tune FinBERT
+on oil-specific labels such as "supply disruption" vs. "demand weakness" rather than generic sentiment, and measure the reaction
+in the first minutes after publication, where the efficient-market literature suggests any signal will be found.</p>
+
+<div class="page-break"></div>
+<h1>References</h1>
+<div class="refs">
+<p>Araci, D. (2019). <i>FinBERT: Financial sentiment analysis with pre-trained language models</i> (arXiv:1908.10063). arXiv.
+https://arxiv.org/abs/1908.10063</p>
+<p>Devlin, J., Chang, M.-W., Lee, K., &amp; Toutanova, K. (2019). BERT: Pre-training of deep bidirectional transformers for
+language understanding. In <i>Proceedings of NAACL-HLT 2019</i> (pp. 4171–4186). Association for Computational Linguistics.</p>
+<p>Fama, E. F. (1970). Efficient capital markets: A review of theory and empirical work. <i>The Journal of Finance, 25</i>(2),
+383–417.</p>
+<p>Guardian News &amp; Media. (n.d.). <i>The Guardian Open Platform: Content API</i>. Retrieved November 2026, from
+https://open-platform.theguardian.com/</p>
+<p>Hochreiter, S., &amp; Schmidhuber, J. (1997). Long short-term memory. <i>Neural Computation, 9</i>(8), 1735–1780.</p>
+<p>Malo, P., Sinha, A., Korhonen, P., Wallenius, J., &amp; Takala, P. (2014). Good debt or bad debt: Detecting semantic
+orientations in economic texts. <i>Journal of the Association for Information Science and Technology, 65</i>(4), 782–796.</p>
+<p>Paszke, A., et al. (2019). PyTorch: An imperative style, high-performance deep learning library. In <i>Advances in Neural
+Information Processing Systems 32</i>.</p>
+<p>Pedregosa, F., et al. (2011). Scikit-learn: Machine learning in Python. <i>Journal of Machine Learning Research, 12</i>,
+2825–2830.</p>
+<p>ProsusAI. (2020). <i>FinBERT</i> [Pre-trained model]. Hugging Face. https://huggingface.co/ProsusAI/finbert</p>
+<p>Tetlock, P. C. (2007). Giving content to investor sentiment: The role of media in the stock market. <i>The Journal of
+Finance, 62</i>(3), 1139–1168.</p>
+<p>TensorFlow Developers. (2026). <i>TensorFlow and Keras</i> [Software]. https://www.tensorflow.org/</p>
+<p>Wolf, T., et al. (2020). Transformers: State-of-the-art natural language processing. In <i>Proceedings of EMNLP 2020: System
+Demonstrations</i> (pp. 38–45). Association for Computational Linguistics.</p>
+<p>Yahoo Finance. (n.d.). <i>Crude oil futures (CL=F)</i> [Daily price data], accessed via the yfinance Python library
+(R. Aroussi). Retrieved December 2026, from https://finance.yahoo.com/quote/CL=F</p>
+</div>
+
+<h1>Code Repository</h1>
+<p class="noindent">All code, data and saved models: <b>https://github.com/hehe6-88/oil-news-predictor</b></p>
+<table class="t">
+  <tr><th style="width:32%">File</th><th>What it does</th></tr>
+  <tr><td><code>api_testing.ipynb</code></td><td>Collects the Guardian articles and WTI prices and builds the labels
+      → <code>guardian_oil_news_prices.csv</code>. Needs a free Guardian API key in <code>GUARDIAN_API_KEY</code>.</td></tr>
+  <tr><td><code>oil_news_model.ipynb</code></td><td>Baselines, Keras feed-forward and LSTM models, model selection; saves the
+      chosen model to <code>model/</code>.</td></tr>
+  <tr><td><code>finbert_comparison.ipynb</code></td><td>FinBERT sentiment, embeddings and fine-tuning, fairness checks and the
+      full comparison. Caches its slow steps in <code>finbert_*.npz/.npy</code>.</td></tr>
+  <tr><td><code>report_figures.ipynb</code></td><td>Draws every figure in this report from the saved data and predictions.</td></tr>
+  <tr><td><code>app.py</code>, <code>netlify-demo/</code></td><td>The Flask web app and the browser-based demo.</td></tr>
+</table>
+<p class="noindent">To reproduce: <code>pip install -r requirements.txt torch transformers matplotlib</code>, then run the
+notebooks in the order above. The dataset is included, so <code>api_testing.ipynb</code> only needs to be re-run to refresh it.</p>
+
+</body>
+</html>

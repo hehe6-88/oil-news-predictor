@@ -1,0 +1,122 @@
+{
+  "size": [
+    {
+      "model": "FinBERT fine-tuned + volatility",
+      "source": "FinBERT notebook",
+      "val_mae": 1.3010852927975365,
+      "test_mae": 1.669029894934005,
+      "test_big_move_auc": 0.6983321821801487,
+      "test_rank_corr": 0.3456156406634594
+    },
+    {
+      "model": "FinBERT sentiment + volatility",
+      "source": "FinBERT notebook",
+      "val_mae": 1.3015603229804136,
+      "test_mae": 1.6713644129534846,
+      "test_big_move_auc": 0.6990320156015114,
+      "test_rank_corr": 0.34658216507425194
+    },
+    {
+      "model": "Price-only reference (no text)",
+      "source": "FinBERT notebook",
+      "val_mae": 1.3029476305856291,
+      "test_mae": 1.6720278895072418,
+      "test_big_move_auc": 0.6982600658188762,
+      "test_rank_corr": 0.34561091134902233
+    },
+    {
+      "model": "Text + volatility (dense)",
+      "source": "main notebook",
+      "val_mae": 1.3030366031558793,
+      "test_mae": 1.674554590248528,
+      "test_big_move_auc": 0.6989832608783976,
+      "test_rank_corr": 0.34567687204057035
+    },
+    {
+      "model": "FinBERT embedding + volatility",
+      "source": "FinBERT notebook",
+      "val_mae": 1.307348214871492,
+      "test_mae": 1.6687775753407774,
+      "test_big_move_auc": 0.7021645065615731,
+      "test_rank_corr": 0.35474788238873955
+    },
+    {
+      "model": "FinBERT fine-tuned, text only",
+      "source": "FinBERT notebook",
+      "val_mae": 1.3881346778129127,
+      "test_mae": 1.8062507557173915,
+      "test_big_move_auc": 0.5256378742940722,
+      "test_rank_corr": 0.05519353881076265
+    },
+    {
+      "model": "FinBERT sentiment only",
+      "source": "FinBERT notebook",
+      "val_mae": 1.4102067124655342,
+      "test_mae": 1.8338948733258487,
+      "test_big_move_auc": 0.5258389875269166,
+      "test_rank_corr": 0.04799844462017809
+    },
+    {
+      "model": "Text only (dense)",
+      "source": "main notebook",
+      "val_mae": 1.4126184269883955,
+      "test_mae": 1.848032272560337,
+      "test_big_move_auc": 0.49374111242026575,
+      "test_rank_corr": -0.005023312672457316
+    },
+    {
+      "model": "Constant baseline",
+      "source": "FinBERT notebook",
+      "val_mae": 1.4152139205908236,
+      "test_mae": 1.8384192755567712,
+      "test_big_move_auc": 0.5,
+      "test_rank_corr": 0.0
+    },
+    {
+      "model": "FinBERT embedding only",
+      "source": "FinBERT notebook",
+      "val_mae": 1.4197004953537766,
+      "test_mae": 1.8306785061501571,
+      "test_big_move_auc": 0.5356285296388088,
+      "test_rank_corr": 0.0835996351624773
+    },
+    {
+      "model": "Text + volatility (LSTM)",
+      "source": "main notebook",
+      "val_mae": 1.4337416913601657,
+      "test_mae": 1.8111913592060649,
+      "test_big_move_auc": 0.5957329460041442,
+      "test_rank_corr": 0.16572966124270327
+    },
+    {
+      "model": "FinBERT embedding, ridge (text only)",
+      "source": "FinBERT notebook",
+      "val_mae": NaN,
+      "test_mae": 1.7970790621437112,
+      "test_big_move_auc": 0.5429671311908342,
+      "test_rank_corr": NaN
+    }
+  ],
+  "direction": {
+    "Majority class": {
+      "accuracy": 0.5235551238465275,
+      "auc": 0.5
+    },
+    "FinBERT sentiment rule": {
+      "accuracy": 0.4890723652258378,
+      "auc": 0.5000151297661128
+    },
+    "Logistic regression on sentiment": {
+      "accuracy": 0.5114133074307916,
+      "auc": 0.4780098305655317
+    },
+    "Logistic regression on embedding": {
+      "accuracy": 0.4881010199125789,
+      "auc": 0.4838688324926857
+    },
+    "FinBERT fine-tuned (up/down)": {
+      "accuracy": 0.46721709567751335,
+      "auc": 0.46402519862546077
+    }
+  }
+}

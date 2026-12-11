@@ -8,3 +8,6 @@ nbclient
 ipykernel
 waitress
 scikit-learn
+torch
+transformers
+matplotlib
